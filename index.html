@@ -16,6 +16,11 @@ h1{font-size:22px;margin:0 0 4px}
 button{font:inherit;cursor:pointer;border:1px solid var(--ink);background:transparent;color:var(--ink);border-radius:8px;padding:8px 14px}
 button:disabled{opacity:.4;cursor:default}
 .levels button.on{background:var(--ink);color:var(--paper)}
+.levels button.pass{border-color:var(--ok);background:#e3f1e8;color:#1f5e3a;font-weight:600}
+.levels button.pass.on{background:var(--ok);border-color:var(--ok);color:#fff}
+.ck{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;background:var(--ok);color:#fff;font-size:12px;font-weight:700;margin-right:6px;vertical-align:-3px}
+.pass.on .ck{background:#fff;color:var(--ok)}
+.passmsg{color:var(--ok);font-size:24px;font-weight:700;margin-bottom:2px}
 .sheet{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 6px 2px}
 svg{width:100%;height:auto;display:block}
 .status{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 10px;flex-wrap:wrap}
@@ -439,13 +444,14 @@ function finish() {
   const ok = c.ok, near = c.sEarly + c.sLate, far = c.early + c.late;
   const early = c.sEarly + c.early, late = c.sLate + c.late;
   const score = Math.max(0, Math.round(100 * pts / notes.length - r.extra * 5));
+  const firstPass = score >= 90 && !((best[level] || 0) >= 90);
   if (score > (best[level] || 0)) { best[level] = score; store.set('best', best); labelLevels(); }
   const msg = score >= 90 ? (level < LEVELS.length - 1 ? '很穩！可以挑戰下一關。' : '很穩！可以把速度調快試試看。')
     : score >= 70 ? '不錯，再打一次會更好。'
     : early > late + 1 ? '常常太早，等節拍器響了再打。'
     : late > early + 1 ? '常常太晚，嘴巴先唸出來，手跟著唸的時候打。'
     : '先按「聽示範」多聽一次，跟著唸熟了再打。';
-  $('result').innerHTML = `<b>${score} 分</b>　剛好 ${ok}、有點早或晚 ${near}、太早或太晚 ${far}、漏掉 ${miss}${r.extra ? `、多打 ${r.extra}` : ''}<br>${msg}${(miss || r.extra) && score < 90 ? '<br>灰色的拍子手不動，但嘴巴要繼續數。' : ''}`;
+  $('result').innerHTML = (firstPass ? `<div class="passmsg">第 ${level + 1} 關過關！</div>` : '') + `<b>${score} 分</b>　剛好 ${ok}、有點早或晚 ${near}、太早或太晚 ${far}、漏掉 ${miss}${r.extra ? `、多打 ${r.extra}` : ''}<br>${msg}${(miss || r.extra) && score < 90 ? '<br>灰色的拍子手不動，但嘴巴要繼續數。' : ''}`;
 }
 
 // ---------- 介面 ----------
@@ -456,7 +462,11 @@ const store = {
 };
 const best = store.get('best', {});
 function labelLevels() {
-  [...$('levels').children].forEach((b, i) => { b.textContent = (best[i] >= 90 ? '✓ ' : '') + LEVELS[i].name; });
+  [...$('levels').children].forEach((b, i) => {
+    const pass = best[i] >= 90;
+    b.innerHTML = (pass ? '<span class="ck">✓</span>' : '') + LEVELS[i].name;
+    b.classList.toggle('pass', pass);
+  });
 }
 function selectLevel(i) {
   level = i; store.set('level', i);
