@@ -47,7 +47,7 @@ svg{width:100%;height:auto;display:block}
 <body>
 <main>
   <h1>節奏譜練習</h1>
-  <p class="sub">先聽示範、跟著唸，再換你打。每一下都會告訴你剛好、太早還是太晚。<br>沒有聲音？iPhone 請把側邊的靜音開關關掉，再把音量調大；戴藍牙耳機會慢半拍，建議用手機喇叭或有線耳機。</p>
+  <p class="sub">先聽示範、跟著唸，再換你打。每一下都會告訴你剛好、太早還是太晚。<br>沒有聲音？先把音量調大；還是沒有，再把 iPhone 側邊的靜音開關關掉。戴藍牙耳機會慢半拍，建議用手機喇叭或有線耳機。</p>
 
   <div class="levels" id="levels"></div>
 
@@ -315,7 +315,30 @@ function moveCursor(pos) {
 function newExercise() { stop(); layout(); items = LEVELS[level].gen(); notes = items.filter(n => !n.rest); draw(); $('result').textContent = ''; $('count').innerHTML = '&nbsp;'; }
 
 // ---------- 聲音 ----------
+// iPhone 靜音開關：讓網頁進入「播放模式」，像 YouTube 一樣，開靜音也有聲音
+let playbackMode = false;
+function enablePlaybackMode() {
+  if (playbackMode) return;
+  playbackMode = true;
+  // 新版 iPhone（Safari 17 以後）：官方的設定方式
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  // 舊版 iPhone：一直循環播一段無聲的音檔，系統就會把網頁當成在放音樂
+  try {
+    const n = 4000, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+    const str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    str(0, 'RIFF'); v.setUint32(4, 36 + n, true); str(8, 'WAVEfmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+    str(36, 'data'); v.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);   // 8-bit 的 128 就是無聲
+    const a = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })));
+    a.loop = true; a.setAttribute('playsinline', '');
+    a.play().catch(() => {});
+    window.__silentKeeper = a;
+  } catch (e) {}
+}
 function ensureCtx() {
+  enablePlaybackMode();
   if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
   if (ctx.state === 'suspended') ctx.resume();
 }
