@@ -72,11 +72,7 @@ svg{width:100%;height:auto;display:block}
   <button class="pad" id="pad">按「換我打」，聽完預備拍後，在這裡點（或按空白鍵）</button>
   <div class="result" id="result"></div>
 
-  <p class="tip">唸法：一拍唸一個數字「1 2 3 4」。八分音符把一拍切成兩半，唸「1 &amp; 2 &amp;」。<br>
-  灰色的數字是音符還在延長、或是休止符的拍子，嘴巴繼續數，手不用打。<br>
-  附點＝原本的長度再加一半：附點二分音符 3 拍；附點四分音符 1 拍半，後面常接一個八分音符，打在「&amp;」上。<br>
-  十六分音符把一拍切成四份，唸「1 e &amp; a」，兩條連桿就是十六分。<br>
-  切分音：「八分－四分－八分」唸「1 &amp; 2 &amp;」，在 1、1 的 &amp;、2 的 &amp; 打，2 不打（中間那個音延長過去）。</p>
+  <p class="tip">粗黑的數字要打；灰色的數字手不動，嘴巴繼續數。</p>
 </main>
 
 <script>
@@ -443,6 +439,7 @@ function finish() {
   const ok = c.ok, near = c.sEarly + c.sLate, far = c.early + c.late;
   const early = c.sEarly + c.early, late = c.sLate + c.late;
   const score = Math.max(0, Math.round(100 * pts / notes.length - r.extra * 5));
+  if (score > (best[level] || 0)) { best[level] = score; store.set('best', best); labelLevels(); }
   const msg = score >= 90 ? (level < LEVELS.length - 1 ? '很穩！可以挑戰下一關。' : '很穩！可以把速度調快試試看。')
     : score >= 70 ? '不錯，再打一次會更好。'
     : early > late + 1 ? '常常太早，等節拍器響了再打。'
@@ -452,17 +449,32 @@ function finish() {
 }
 
 // ---------- 介面 ----------
+// 記住每關最高分、上次的關卡和速度（存在學生自己的手機裡，不會上傳）
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('rp-' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('rp-' + k, JSON.stringify(v)); } catch (e) {} },
+};
+const best = store.get('best', {});
+function labelLevels() {
+  [...$('levels').children].forEach((b, i) => { b.textContent = (best[i] >= 90 ? '✓ ' : '') + LEVELS[i].name; });
+}
+function selectLevel(i) {
+  level = i; store.set('level', i);
+  [...$('levels').children].forEach((x, j) => x.classList.toggle('on', j === i));
+  newExercise();
+}
 LEVELS.forEach((lv, i) => {
   const b = document.createElement('button'); b.textContent = lv.name;
-  b.onclick = () => { level = i; [...$('levels').children].forEach((x, j) => x.classList.toggle('on', j === i)); newExercise(); };
+  b.onclick = () => selectLevel(i);
   $('levels').appendChild(b);
 });
-$('levels').children[0].classList.add('on');
+labelLevels();
 $('btnDemo').onclick = () => start('demo');
 $('btnPlay').onclick = () => start('play');
 $('btnNew').onclick = newExercise;
 $('btnStop').onclick = () => { stop(); $('count').innerHTML = '&nbsp;'; $('result').textContent = ''; };
-$('tempo').oninput = e => { bpm = +e.target.value; $('tempoVal').textContent = bpm; };
+$('tempo').oninput = e => { bpm = +e.target.value; $('tempoVal').textContent = bpm; store.set('bpm', bpm); };
+bpm = store.get('bpm', 70); $('tempo').value = bpm; $('tempoVal').textContent = bpm;
 $('pad').addEventListener('pointerdown', e => { e.preventDefault(); tap(); });
 document.addEventListener('keydown', e => {
   if (e.code !== 'Space') return;
@@ -473,7 +485,7 @@ window.addEventListener('resize', () => {
   const nw = window.innerWidth < 640;
   if (nw !== lastNarrow && !run) { lastNarrow = nw; layout(); draw(); }
 });
-newExercise();
+selectLevel(Math.min(store.get('level', 0), LEVELS.length - 1));
 </script>
 </body>
 </html>
