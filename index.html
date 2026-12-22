@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>節奏譜練習</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cellipse cx=%2213%22 cy=%2224%22 rx=%227%22 ry=%225%22 fill=%22%23b23a2e%22/%3E%3Crect x=%2218.5%22 y=%224%22 width=%222.5%22 height=%2220%22 fill=%22%23b23a2e%22/%3E%3C/svg%3E">
+<style>
+:root{--paper:#f7f3ea;--card:#fffdf8;--ink:#2a2622;--muted:#a59c90;--accent:#b23a2e;--ok:#2f7d4f;--line:#ddd4c5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:960px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:#6f675d;font-size:14px;margin:0 0 16px}
+.levels{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+button{font:inherit;cursor:pointer;border:1px solid var(--ink);background:transparent;color:var(--ink);border-radius:8px;padding:8px 14px}
+button:disabled{opacity:.4;cursor:default}
+.levels button.on{background:var(--ink);color:var(--paper)}
+.sheet{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 6px 2px}
+svg{width:100%;height:auto;display:block}
+.status{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 10px;flex-wrap:wrap}
+.count{font-size:40px;font-weight:700;min-width:140px;letter-spacing:2px}
+.count small{font-size:18px;font-weight:400;color:#6f675d;margin-right:6px}
+.ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ctrl .main{background:var(--accent);border-color:var(--accent);color:#fff}
+.tempo{display:flex;align-items:center;gap:8px;font-size:15px}
+.tempo input{width:140px;accent-color:var(--accent)}
+.pad{width:100%;height:130px;margin-top:6px;font-size:20px;border:2px dashed var(--ink);border-radius:12px;background:var(--card);user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.pad.hit{background:#efe6d6}
+.result{margin-top:14px;font-size:17px;line-height:1.7;min-height:2em}
+.result b{font-size:22px}
+.tip{color:#6f675d;font-size:14px;margin-top:18px;line-height:1.7}
+@media (max-width:639px){
+  main{padding:12px 10px 32px}
+  h1{font-size:19px}
+  .sub{font-size:12.5px;margin-bottom:10px}
+  .levels{gap:5px;margin-bottom:10px}
+  .levels button{font-size:13px;padding:5px 8px}
+  .status{margin:8px 0 6px;gap:6px}
+  .count{font-size:28px;min-width:0;min-height:34px}
+  .ctrl{gap:6px}
+  .ctrl button{padding:7px 11px}
+  .pad{height:110px;font-size:17px}
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>節奏譜練習</h1>
+  <p class="sub">先聽示範、跟著唸，再換你打。每一下都會告訴你剛好、太早還是太晚。<br>沒有聲音？iPhone 請把側邊的靜音開關關掉，再把音量調大；戴藍牙耳機會慢半拍，建議用手機喇叭或有線耳機。</p>
+
+  <div class="levels" id="levels"></div>
+
+  <div class="sheet"><svg id="sheet" viewBox="0 0 900 200"></svg></div>
+
+  <div class="status">
+    <div class="count" id="count">&nbsp;</div>
+    <div class="ctrl">
+      <button class="main" id="btnDemo">聽示範</button>
+      <button class="main" id="btnPlay">換我打</button>
+      <button id="btnNew">換一題</button>
+      <button id="btnStop" disabled>停止</button>
+      <label class="tempo">速度 <input type="range" id="tempo" min="50" max="120" step="2" value="70"> <span id="tempoVal">70</span></label>
+    </div>
+  </div>
+
+  <button class="pad" id="pad">按「換我打」，聽完預備拍後，在這裡點（或按空白鍵）</button>
+  <div class="result" id="result"></div>
+
+  <p class="tip">唸法：一拍唸一個數字「1 2 3 4」。八分音符把一拍切成兩半，唸「1 &amp; 2 &amp;」。<br>
+  灰色的數字是音符還在延長、或是休止符的拍子，嘴巴繼續數，手不用打。<br>
+  附點＝原本的長度再加一半：附點二分音符 3 拍；附點四分音符 1 拍半，後面常接一個八分音符，打在「&amp;」上。<br>
+  十六分音符把一拍切成四份，唸「1 e &amp; a」，兩條連桿就是十六分。<br>
+  切分音：「八分－四分－八分」唸「1 &amp; 2 &amp;」，在 1、1 的 &amp;、2 的 &amp; 打，2 不打（中間那個音延長過去）。</p>
+</main>
+
+<script>
+let BARS = 2; const BEATS = 4;
+const LEVELS = [
+  { name: '第 1 關　四分、二分、全音符', step: 1, gen: genL1 },
+  { name: '第 2 關　加入八分音符', step: 0.5, gen: genL2 },
+  { name: '第 3 關　加入休止符', step: 0.5, gen: genL3 },
+  { name: '第 4 關　加入附點', step: 0.5, gen: genL4 },
+  { name: '第 5 關　加入十六分音符', step: 0.25, gen: genL5, bars: 1 },
+  { name: '第 6 關　切分音', step: 0.5, gen: genL6 },
+];
+const PERFECT_MS = 100;  // 誤差在這以內算「剛好」（滿分）
+const NEAR_MS = 180;     // 這以內算「有點早／有點晚」（八成分），再超過算「太早／太晚」（一半）
+const JUDGE = {
+  ok:     { text: '剛好',   color: '#2f7d4f', pts: 1 },
+  sEarly: { text: '有點早', color: '#b7791f', pts: .8 },
+  sLate:  { text: '有點晚', color: '#b7791f', pts: .8 },
+  early:  { text: '太早',   color: '#b23a2e', pts: .5 },
+  late:   { text: '太晚',   color: '#b23a2e', pts: .5 },
+};
+const WINDOW_S = 0.3;    // 離最近的音符超過這個秒數，算多打
+
+let level = 0, items = [], notes = [], bpm = 70, ctx = null, run = null, rafId = 0;
+const $ = id => document.getElementById(id);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+// ---------- 出題 ----------
+function genL1() {
+  const pats = [[4], [2, 2], [2, 1, 1], [1, 1, 2], [1, 2, 1], [1, 1, 1, 1]];
+  let bars;
+  do { bars = [pick(pats), pick(pats)]; }
+  while (bars[0].length === 1 && bars[1].length === 1 || String(bars[0]) === String(bars[1]));
+  const out = [];
+  bars.forEach((bar, b) => { let p = 0; bar.forEach(d => { out.push({ start: b * 4 + p, dur: d }); p += d; }); });
+  return out;
+}
+function genL2() {
+  let out, pairs;
+  do {
+    out = []; pairs = 0;
+    for (let b = 0; b < BARS; b++) {
+      let p = 0;
+      while (p < BEATS) {
+        const opts = ['q', 'q', 'e', 'e'];
+        if (p % 2 === 0) opts.push('h');
+        const c = pick(opts);
+        if (c === 'h') { out.push({ start: b * 4 + p, dur: 2 }); p += 2; }
+        else if (c === 'q') { out.push({ start: b * 4 + p, dur: 1 }); p += 1; }
+        else { out.push({ start: b * 4 + p, dur: .5, beam: 1 }, { start: b * 4 + p + .5, dur: .5, beam: 2 }); p += 1; pairs++; }
+      }
+    }
+  } while (pairs < 2 || pairs > 5);
+  return out;
+}
+// 第 3 關：四分休止符、二分休止符，混著四分、二分、八分音符
+function genL3() {
+  let out, rests, played;
+  do {
+    out = []; rests = 0; played = 0;
+    for (let b = 0; b < BARS; b++) {
+      let p = 0;
+      while (p < BEATS) {
+        const opts = ['q', 'q', 'e', 'r', 'r'];
+        if (p % 2 === 0) opts.push('h', 'hr');
+        const c = pick(opts), s0 = b * 4 + p;
+        if (c === 'h') { out.push({ start: s0, dur: 2 }); p += 2; played++; }
+        else if (c === 'hr') { out.push({ start: s0, dur: 2, rest: true }); p += 2; rests++; }
+        else if (c === 'r') { out.push({ start: s0, dur: 1, rest: true }); p += 1; rests++; }
+        else if (c === 'q') { out.push({ start: s0, dur: 1 }); p += 1; played++; }
+        else { out.push({ start: s0, dur: .5, beam: 1 }, { start: s0 + .5, dur: .5, beam: 2 }); p += 1; played += 2; }
+      }
+    }
+    // 每小節至少要有一個音符，休止符 2～4 個
+  } while (rests < 2 || rests > 4 || played < 5 ||
+           [0, 1].some(b => !out.some(n => !n.rest && Math.floor(n.start / 4) === b)));
+  return out;
+}
+// 第 4 關：附點二分（3 拍）、附點四分＋八分（1 拍半＋半拍），混著前面學過的
+function genL4() {
+  let out, dots;
+  do {
+    out = []; dots = 0;
+    for (let b = 0; b < BARS; b++) {
+      let p = 0;
+      while (p < BEATS) {
+        const opts = ['q', 'e', 'r'];
+        if (p <= 1) opts.push('dh');
+        if (p <= 2) opts.push('dq', 'dq');
+        if (p % 2 === 0 && p <= 2) opts.push('h');
+        const c = pick(opts), s0 = b * 4 + p;
+        if (c === 'dh') { out.push({ start: s0, dur: 3, dot: true }); p += 3; dots++; }
+        else if (c === 'dq') { out.push({ start: s0, dur: 1.5, dot: true }, { start: s0 + 1.5, dur: .5, flag: true }); p += 2; dots++; }
+        else if (c === 'h') { out.push({ start: s0, dur: 2 }); p += 2; }
+        else if (c === 'r') { out.push({ start: s0, dur: 1, rest: true }); p += 1; }
+        else if (c === 'q') { out.push({ start: s0, dur: 1 }); p += 1; }
+        else { out.push({ start: s0, dur: .5, beam: 1 }, { start: s0 + .5, dur: .5, beam: 2 }); p += 1; }
+      }
+    }
+  } while (dots < 2 || dots > 3 || out.filter(n => n.rest).length > 1);
+  return out;
+}
+// 第 5 關：十六分音符（一拍四個；八分＋兩個十六分；兩個十六分＋八分），一拍一組連桿
+function genL5() {
+  const groups = { s4: [.25, .25, .25, .25], s811: [.5, .25, .25], s118: [.25, .25, .5] };
+  let out, n16, gid;
+  do {
+    out = []; n16 = 0; gid = 0;
+    for (let b = 0; b < BARS; b++) {
+      for (let p = 0; p < BEATS; p++) {
+        const c = pick(['s4', 's4', 's811', 's118', 'q', 'q', 'e']), s0 = b * 4 + p;
+        if (c === 'q') out.push({ start: s0, dur: 1 });
+        else if (c === 'e') out.push({ start: s0, dur: .5, beam: 1 }, { start: s0 + .5, dur: .5, beam: 2 });
+        else { gid++; n16++; let t = 0; groups[c].forEach(d => { out.push({ start: s0 + t, dur: d, grp: gid }); t += d; }); }
+      }
+    }
+  } while (n16 < 2 || n16 > 3);   // 一小節 4 拍裡有 2～3 拍是十六分
+  return out;
+}
+// 第 6 關：切分音。「八分－四分－八分」只放在第 1、3 拍開始（不用連結線）；另有「八分休止符＋八分」從反拍進來
+function genL6() {
+  let out, syncs, offs;
+  do {
+    out = []; syncs = 0; offs = 0;
+    for (let b = 0; b < BARS; b++) {
+      for (let p = 0; p < BEATS; p += 2) {
+        const s0 = b * 4 + p;
+        if (Math.random() < .55) {
+          out.push({ start: s0, dur: .5, flag: true }, { start: s0 + .5, dur: 1 }, { start: s0 + 1.5, dur: .5, flag: true });
+          syncs++;
+        } else {
+          for (let k = 0; k < 2; k++) {
+            const c = pick(['q', 'e', 'er']), t = s0 + k;
+            if (c === 'q') out.push({ start: t, dur: 1 });
+            else if (c === 'e') out.push({ start: t, dur: .5, beam: 1 }, { start: t + .5, dur: .5, beam: 2 });
+            else { out.push({ start: t, dur: .5, rest: true }, { start: t + .5, dur: .5, flag: true }); offs++; }
+          }
+        }
+      }
+    }
+  } while (syncs < 2 || syncs > 3 || offs > 2);
+  return out;
+}
+
+// ---------- 畫譜 ----------
+// 電腦：整題排一行。手機（窄螢幕）：一行一小節；十六分音符那關一行只放 2 拍，免得擠
+const LEFT = 78, PAD = 34, TAIL = 26, Y = 118, STEM = 46, ROW_H = 165;
+let VBW = 900, BPR = 8, UNIT = 85, ROWS = 1;
+function layout() {
+  BARS = LEVELS[level].bars || 2;
+  const narrow = window.innerWidth < 640;
+  const total = BARS * BEATS;
+  BPR = narrow ? (LEVELS[level].step < .5 ? 2 : 4) : total;
+  ROWS = Math.ceil(total / BPR);
+  VBW = narrow ? 520 : 900;
+  const barsInRow = Math.ceil(BPR / BEATS);
+  UNIT = (VBW - 20 - LEFT - PAD - TAIL - (barsInRow - 1) * (PAD + TAIL)) / BPR;
+}
+const rowOf = pos => Math.min(Math.floor(pos / BPR + 1e-9), ROWS - 1);
+const yOff = pos => rowOf(pos) * ROW_H;
+const crossed = (pos, rs) => Math.floor(pos / BEATS + 1e-9) - Math.floor(rs / BEATS + 1e-9);
+const xAt = pos => { const rs = rowOf(pos) * BPR; return LEFT + PAD + (pos - rs) * UNIT + crossed(pos, rs) * (PAD + TAIL); };
+const G = (pos, inner) => `<g transform="translate(0,${yOff(pos)})">${inner}</g>`;
+
+function draw() {
+  const s = [], total = BARS * BEATS;
+  $('sheet').setAttribute('viewBox', `0 0 ${VBW} ${Y + 66 + (ROWS - 1) * ROW_H}`);
+  for (let r = 0; r < ROWS; r++) {
+    const rs = r * BPR, re = Math.min(rs + BPR, total), yo = r * ROW_H;
+    const endX = LEFT + PAD + (re - rs) * UNIT + crossed(re - 1e-6, rs) * (PAD + TAIL) + TAIL;
+    s.push(`<line x1="20" y1="${Y + yo}" x2="${endX}" y2="${Y + yo}" stroke="#2a2622" stroke-width="1.4"/>`);
+    if (r === 0) {
+      s.push(`<text x="44" y="${Y - 6}" font-size="30" font-weight="700" text-anchor="middle" font-family="Georgia,serif">4</text>`);
+      s.push(`<text x="44" y="${Y + 24}" font-size="30" font-weight="700" text-anchor="middle" font-family="Georgia,serif">4</text>`);
+    }
+    for (let e = Math.floor(rs / BEATS) * BEATS + BEATS; e <= re; e += BEATS) {   // 這一行裡的小節線
+      const x = LEFT + PAD + (e - rs) * UNIT + crossed(e - 1e-6, rs) * (PAD + TAIL) + TAIL;
+      const fin = e === total;
+      s.push(`<line x1="${x}" y1="${Y + yo - 24}" x2="${x}" y2="${Y + yo + 24}" stroke="#2a2622" stroke-width="1.6"/>`);
+      if (fin) s.push(`<rect x="${x + 4}" y="${Y + yo - 24}" width="5" height="48" fill="#2a2622"/>`);
+    }
+  }
+  // 休止符
+  items.filter(n => n.rest).forEach(n => {
+    const x = xAt(n.start); let g;
+    if (n.dur === 2) g = `<rect x="${x - 10}" y="${Y - 9}" width="20" height="9" fill="#2a2622"/>`;
+    else if (n.dur === .5) g = `<circle cx="${x - 3}" cy="${Y - 12}" r="3.8" fill="#2a2622"/><path d="M${x - 3} ${Y - 9} Q${x + 2} ${Y - 8} ${x + 6} ${Y - 15} L${x} ${Y + 12}" fill="none" stroke="#2a2622" stroke-width="2.2" stroke-linejoin="round"/>`;
+    else g = `<path d="M${x - 5} ${Y - 26} L${x + 5} ${Y - 13} L${x - 4} ${Y - 1} L${x + 5} ${Y + 10}" fill="none" stroke="#2a2622" stroke-width="4.5" stroke-linejoin="miter"/><path d="M${x + 5} ${Y + 10} C${x - 3} ${Y + 5} ${x - 8} ${Y + 11} ${x - 1} ${Y + 20}" fill="none" stroke="#2a2622" stroke-width="3" stroke-linecap="round"/>`;
+    s.push(G(n.start, g));
+  });
+  notes.forEach((n, i) => {
+    const x = xAt(n.start), parts = [];
+    const hollow = n.dur >= 2;
+    if (n.dur === 4) {
+      parts.push(`<ellipse cx="${x}" cy="${Y}" rx="11" ry="7.5" fill="none" stroke="currentColor" stroke-width="3"/>`);
+    } else {
+      parts.push(`<ellipse cx="${x}" cy="${Y}" rx="9.5" ry="6.8" transform="rotate(-22 ${x} ${Y})" ${hollow ? 'fill="none" stroke="currentColor" stroke-width="2.4"' : 'fill="currentColor"'}/>`);
+      parts.push(`<line x1="${x + 8.6}" y1="${Y - 3}" x2="${x + 8.6}" y2="${Y - STEM}" stroke="currentColor" stroke-width="1.8"/>`);
+    }
+    if (n.dot) parts.push(`<circle cx="${x + 18}" cy="${Y - 4}" r="3.2" fill="currentColor"/>`);
+    if (n.flag) {
+      const fx = x + 8.6, fy = Y - STEM;
+      parts.push(`<path d="M${fx} ${fy} C${fx + 2} ${fy + 10} ${fx + 14} ${fy + 13} ${fx + 11} ${fy + 29} C${fx + 12} ${fy + 17} ${fx + 5} ${fy + 13} ${fx} ${fy + 11} Z" fill="currentColor"/>`);
+    }
+    let g = `<g id="n${i}" style="color:#2a2622">${parts.join('')}</g>`;
+    const raise = (Math.round(n.start * 4) % 2 === 1) ? 17 : 0;   // 在 e、a 上的音符，回饋字往上錯開
+    g += `<text id="fb${i}" x="${x + (n.grp ? 4 : 0)}" y="${Y - STEM - 16 - raise}" font-size="${n.grp ? 13 : 15}" text-anchor="middle"></text>`;
+    if (n.beam === 1) {
+      const x2 = xAt(n.start + .5);
+      g += `<rect x="${x + 7.7}" y="${Y - STEM}" width="${x2 - x + 1.8}" height="7" fill="#2a2622"/>`;
+    }
+    s.push(G(n.start, g));
+  });
+  // 十六分音符的連桿：一條主桿連整組，相鄰的十六分音符之間加第二條
+  const sx = n => xAt(n.start) + 8.6;
+  [...new Set(notes.filter(n => n.grp).map(n => n.grp))].forEach(gid => {
+    const gs = notes.filter(n => n.grp === gid);
+    let g = `<rect x="${sx(gs[0]) - .9}" y="${Y - STEM}" width="${sx(gs[gs.length - 1]) - sx(gs[0]) + 1.8}" height="6" fill="#2a2622"/>`;
+    for (let k = 0; k < gs.length - 1; k++)
+      if (gs[k].dur === .25 && gs[k + 1].dur === .25)
+        g += `<rect x="${sx(gs[k]) - .9}" y="${Y - STEM + 10}" width="${sx(gs[k + 1]) - sx(gs[k]) + 1.8}" height="6" fill="#2a2622"/>`;
+    s.push(G(gs[0].start, g));
+  });
+  // 數拍
+  const step = LEVELS[level].step;
+  for (let p = 0; p < total; p += step) {
+    const isBeat = Number.isInteger(p);
+    const label = isBeat ? String(p % 4 + 1) : ['', 'e', '&', 'a'][Math.round((p % 1) * 4)];
+    const onset = notes.some(n => Math.abs(n.start - p) < 1e-6);
+    s.push(G(p, `<text x="${xAt(p)}" y="${Y + 56}" font-size="${isBeat ? 22 : step < .5 ? 15 : 18}" text-anchor="middle" font-weight="${onset ? 700 : 400}" fill="${onset ? '#2a2622' : '#a59c90'}">${label}</text>`));
+  }
+  s.push(`<line id="cursor" x1="0" y1="${Y - 70}" x2="0" y2="${Y + 34}" stroke="#b23a2e" stroke-width="2" opacity="0"/>`);
+  $('sheet').innerHTML = s.join('');
+}
+function moveCursor(pos) {
+  const c = $('cursor'), x = xAt(pos) - 14;
+  c.setAttribute('x1', x); c.setAttribute('x2', x);
+  c.setAttribute('transform', `translate(0,${yOff(pos)})`); c.setAttribute('opacity', .55);
+}
+
+function newExercise() { stop(); layout(); items = LEVELS[level].gen(); notes = items.filter(n => !n.rest); draw(); $('result').textContent = ''; $('count').innerHTML = '&nbsp;'; }
+
+// ---------- 聲音 ----------
+function ensureCtx() {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === 'suspended') ctx.resume();
+}
+function click(t, strong, out) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'square'; o.frequency.value = strong ? 1600 : 1050;
+  g.gain.setValueAtTime(.0001, t);
+  g.gain.exponentialRampToValueAtTime(strong ? .22 : .12, t + .002);
+  g.gain.exponentialRampToValueAtTime(.0001, t + .05);
+  o.connect(g).connect(out); o.start(t); o.stop(t + .06);
+}
+function tone(t, dur, out) {
+  const o = ctx.createOscillator(), g = ctx.createGain(), end = t + Math.max(.12, dur * .88);
+  o.type = 'triangle'; o.frequency.value = 523.25;
+  g.gain.setValueAtTime(.0001, t);
+  g.gain.exponentialRampToValueAtTime(.35, t + .012);
+  g.gain.setValueAtTime(.3, end - .05);
+  g.gain.exponentialRampToValueAtTime(.0001, end);
+  o.connect(g).connect(out); o.start(t); o.stop(end + .02);
+}
+
+// ---------- 播放與練習 ----------
+function start(mode) {
+  stop(); ensureCtx();
+  const spb = 60 / bpm, t0 = ctx.currentTime + .2, startT = t0 + BEATS * spb;
+  const master = ctx.createGain(); master.connect(ctx.destination);
+  for (let i = 0; i < BEATS; i++) click(t0 + i * spb, i === 0, master);
+  for (let b = 0; b < BARS * BEATS; b++) click(startT + b * spb, b % 4 === 0, master);
+  if (mode === 'demo') notes.forEach(n => tone(startT + n.start * spb, n.dur * spb, master));
+  run = { mode, t0, startT, spb, master, endT: startT + BARS * BEATS * spb, res: notes.map(() => null), extra: 0 };
+  notes.forEach((_, i) => { $('fb' + i).textContent = ''; });
+  $('result').textContent = mode === 'play' ? '聽 4 下預備拍，第 5 下開始打。' : '跟著音符亮起來的地方唸。';
+  $('btnStop').disabled = false;
+  $('pad').textContent = mode === 'play' ? '在這裡點（或按空白鍵）' : '示範中…';
+  rafId = requestAnimationFrame(loop);
+}
+function stop() {
+  if (!run) return;
+  cancelAnimationFrame(rafId);
+  try { run.master.disconnect(); } catch (e) {}
+  run = null;
+  notes.forEach((_, i) => { const g = $('n' + i); if (g) g.style.color = '#2a2622'; });
+  const c = $('cursor'); if (c) c.setAttribute('opacity', 0);
+  $('btnStop').disabled = true;
+  $('pad').textContent = '按「換我打」，聽完預備拍後，在這裡點（或按空白鍵）';
+}
+function loop() {
+  if (!run) return;
+  const now = ctx.currentTime - latency();
+  if (now < run.startT) {
+    const k = Math.max(1, Math.min(BEATS, Math.floor((now - run.t0) / run.spb) + 1));
+    $('count').innerHTML = now < run.t0 ? '&nbsp;' : `<small>預備</small>${k}`;
+  } else if (now < run.endT) {
+    const pos = (now - run.startT) / run.spb;
+    $('count').textContent = Math.floor(pos) % 4 + 1;
+    moveCursor(pos);
+    if (run.mode === 'demo') notes.forEach((n, i) => {
+      $('n' + i).style.color = (pos >= n.start && pos < n.start + n.dur) ? '#b23a2e' : '#2a2622';
+    });
+  } else if (now > run.endT + .35) { finish(); return; }
+  rafId = requestAnimationFrame(loop);
+}
+const latency = () => (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+
+function tap() {
+  const pad = $('pad'); pad.classList.add('hit'); setTimeout(() => pad.classList.remove('hit'), 90);
+  if (!run || run.mode !== 'play') return;
+  const t = ctx.currentTime - latency();
+  let best = -1, bestD = Infinity;
+  notes.forEach((n, i) => {
+    if (run.res[i]) return;
+    const d = t - (run.startT + n.start * run.spb);
+    if (Math.abs(d) < Math.abs(bestD)) { bestD = d; best = i; }
+  });
+  if (best < 0 || Math.abs(bestD) > WINDOW_S) { run.extra++; return; }
+  const ms = Math.round(bestD * 1000);
+  const a = Math.abs(ms);
+  const kind = a <= PERFECT_MS ? 'ok' : a <= NEAR_MS ? (ms < 0 ? 'sEarly' : 'sLate') : (ms < 0 ? 'early' : 'late');
+  run.res[best] = kind;
+  const fb = $('fb' + best), g = $('n' + best);
+  fb.textContent = JUDGE[kind].text;
+  fb.setAttribute('fill', JUDGE[kind].color);
+  g.style.color = JUDGE[kind].color;
+}
+
+function finish() {
+  const r = run; stop();
+  $('count').innerHTML = '&nbsp;';
+  if (r.mode === 'demo') { $('result').textContent = '聽完了。準備好就按「換我打」。'; return; }
+  const c = { ok: 0, sEarly: 0, sLate: 0, early: 0, late: 0 };
+  let miss = 0, pts = 0;
+  r.res.forEach((k, i) => {
+    const g = $('n' + i);
+    if (k) { c[k]++; pts += JUDGE[k].pts; g.style.color = JUDGE[k].color; }
+    else { miss++; const fb = $('fb' + i); fb.textContent = '漏掉'; fb.setAttribute('fill', '#a59c90'); g.style.color = '#a59c90'; }
+  });
+  const ok = c.ok, near = c.sEarly + c.sLate, far = c.early + c.late;
+  const early = c.sEarly + c.early, late = c.sLate + c.late;
+  const score = Math.max(0, Math.round(100 * pts / notes.length - r.extra * 5));
+  const msg = score >= 90 ? '很穩！可以把速度調快，或換一題。'
+    : score >= 70 ? '不錯，再打一次會更好。'
+    : early > late + 1 ? '常常太早，等節拍器響了再打。'
+    : late > early + 1 ? '常常太晚，嘴巴先唸出來，手跟著唸的時候打。'
+    : '先按「聽示範」多聽一次，跟著唸熟了再打。';
+  $('result').innerHTML = `<b>${score} 分</b>　剛好 ${ok}、有點早或晚 ${near}、太早或太晚 ${far}、漏掉 ${miss}${r.extra ? `、多打 ${r.extra}` : ''}<br>${msg}`;
+}
+
+// ---------- 介面 ----------
+LEVELS.forEach((lv, i) => {
+  const b = document.createElement('button'); b.textContent = lv.name;
+  b.onclick = () => { level = i; [...$('levels').children].forEach((x, j) => x.classList.toggle('on', j === i)); newExercise(); };
+  $('levels').appendChild(b);
+});
+$('levels').children[0].classList.add('on');
+$('btnDemo').onclick = () => start('demo');
+$('btnPlay').onclick = () => start('play');
+$('btnNew').onclick = newExercise;
+$('btnStop').onclick = () => { stop(); $('count').innerHTML = '&nbsp;'; $('result').textContent = ''; };
+$('tempo').oninput = e => { bpm = +e.target.value; $('tempoVal').textContent = bpm; };
+$('pad').addEventListener('pointerdown', e => { e.preventDefault(); tap(); });
+document.addEventListener('keydown', e => {
+  if (e.code !== 'Space') return;
+  e.preventDefault(); if (!e.repeat) tap();
+});
+let lastNarrow = window.innerWidth < 640;
+window.addEventListener('resize', () => {
+  const nw = window.innerWidth < 640;
+  if (nw !== lastNarrow && !run) { lastNarrow = nw; layout(); draw(); }
+});
+newExercise();
+</script>
+</body>
+</html>
